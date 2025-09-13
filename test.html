@@ -1,0 +1,1051 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>稳健隐写/还原 测试工具（DCT-QIM for JPEG）</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --muted: #94a3b8;
+      --text: #e5e7eb;
+      --accent: #22c55e;
+      --accent2: #60a5fa;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --border: #1f2937;
+    }
+    html, body {
+      background: linear-gradient(180deg, #0b1220, #0a1020 200px) fixed;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+                   "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    h1 {
+      font-size: 20px;
+      margin: 8px 0 16px;
+      line-height: 1.3;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .card {
+      background: rgba(17,24,39,0.7);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin: 12px 0;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.25), inset 0 0 0 1px rgba(255,255,255,0.03);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 800px) {
+      .row { grid-template-columns: 1fr; }
+    }
+    label {
+      font-size: 13px;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 6px;
+    }
+    input[type="text"], input[type="number"], input[type="password"], select {
+      width: 100%;
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      outline: none;
+    }
+    input[type="range"] {
+      width: 100%;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: #172036;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      cursor: pointer;
+      text-decoration: none;
+      user-select: none;
+    }
+    .btn:hover { background: #1a2745; }
+    .btn.accent { background: #14351f; border-color: #1f5734; }
+    .btn.accent:hover { background: #154125; }
+    .btn.blue { background: #0f2650; border-color: #264b8a; }
+    .btn.blue:hover { background: #133064; }
+    .btn.warn { background: #3a2a10; border-color: #6d4e14; }
+    .btn.danger { background: #3a1212; border-color: #6d1414; }
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .note {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: 6px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin: 8px 0 4px;
+    }
+    .tab {
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: #14213a;
+      border-color: #274060;
+    }
+    .section { display: none; }
+    .section.active { display: block; }
+
+    .preview {
+      background: #0b1220;
+      border: 1px dashed #233052;
+      border-radius: 10px;
+      padding: 8px;
+      display: grid;
+      place-items: center;
+      min-height: 160px;
+      overflow: auto;
+    }
+    canvas, img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+    .kv { display: grid; grid-template-columns: 140px 1fr; gap: 4px 8px; font-size: 13px; }
+    .kv div.key { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+    .log {
+      font-size: 12px;
+      white-space: pre-wrap;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      color: #cbd5e1;
+      max-height: 200px;
+      overflow: auto;
+    }
+    .tips {
+      font-size: 12px;
+      color: #eab308;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>稳健隐写/还原 测试工具（8×8 DCT + QIM，抗微信 JPEG 压缩）</h1>
+    <div class="sub">
+      - 用封面图 A 隐藏文件/图片 B，得到图片 C；<br/>
+      - 对方收到 C（即便被微信 JPEG 重压）后，用相同 key 和参数还原出 B。<br/>
+      建议：嵌入前把输出长边设为 1080~1280，并“原图/文件”发送，成功率更高。
+    </div>
+
+    <div class="tabs">
+      <button id="tab-embed" class="tab active">嵌入（生成 C）</button>
+      <button id="tab-extract" class="tab">提取（还原 B）</button>
+    </div>
+
+    <!-- Embed Section -->
+    <section id="sec-embed" class="section active">
+      <div class="card">
+        <div class="row">
+          <div>
+            <label>共享密钥 key（和朋友约定的字符串）</label>
+            <input type="password" id="key-embed" placeholder="例如：my-shared-secret" />
+          </div>
+          <div class="row" style="gap:8px">
+            <div>
+              <label>量化步长 Δ <span class="pill" id="delta-val">8</span></label>
+              <input type="range" id="delta" min="4" max="16" step="1" value="8">
+            </div>
+            <div>
+              <label>重复次数 repeat <span class="pill" id="repeat-val">9</span></label>
+              <input type="range" id="repeat" min="3" max="17" step="2" value="9">
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>系数集合 coeffSet</label>
+            <select id="coeffset">
+              <option value="mid" selected>mid（推荐）</option>
+              <option value="low">low（更隐蔽，容量更低）</option>
+              <option value="spread">spread（更鲁棒，容量更低）</option>
+            </select>
+          </div>
+          <div>
+            <label>输出分辨率长边（像素，≤1280 可减少二次缩放）</label>
+            <input type="number" id="maxlong" min="512" max="4096" step="1" value="1280" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>封面图片 A（只支持图片：JPG/PNG/WebP 等）</label>
+            <input type="file" id="fileA" accept="image/*" />
+            <div class="preview" style="margin-top:6px">
+              <canvas id="canvasA"></canvas>
+            </div>
+            <div class="kv" style="margin-top:6px">
+              <div class="key">A 尺寸</div><div id="infoA-size">-</div>
+              <div class="key">A 备注</div><div class="note">会按上方“输出长边”进行预缩放</div>
+            </div>
+          </div>
+          <div>
+            <label>要隐藏的文件 B（可为任意类型，图片/压缩包/文本等）</label>
+            <input type="file" id="fileB" />
+            <div class="preview" style="margin-top:6px">
+              <img id="previewB" alt="B预览（若为图片）" />
+            </div>
+            <div class="kv" style="margin-top:6px">
+              <div class="key">B 类型</div><div id="infoB-mime">-</div>
+              <div class="key">B 大小</div><div id="infoB-size">-</div>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="background: rgba(20,30,55,0.45);">
+          <div class="row">
+            <div>
+              <label>容量估算</label>
+              <div id="capacity" class="mono">-</div>
+              <div class="tips" style="margin-top:6px">
+                如容量不足，可：增大 A 分辨率、提高“输出长边”、降低 repeat、或减小 B。
+              </div>
+            </div>
+            <div>
+              <label>导出 JPEG 质量（仅用于保存 C 的质量设置）</label>
+              <input type="range" id="jpegq" min="0.6" max="0.98" step="0.01" value="0.92" />
+              <div class="note" style="margin-top:4px">建议 0.90~0.94；质量越高，微信重压损伤相对更小。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="buttons">
+          <button class="btn blue" id="btn-embed">生成图片 C</button>
+          <button class="btn accent" id="btn-saveC" disabled>下载图片 C</button>
+          <button class="btn warn" id="btn-simwx" disabled>模拟微信压缩（1280px + q=0.75）</button>
+        </div>
+
+        <div class="row" style="margin-top:8px">
+          <div>
+            <label>输出图片 C 预览</label>
+            <div class="preview">
+              <canvas id="canvasC"></canvas>
+            </div>
+            <div class="kv" style="margin-top:6px">
+              <div class="key">C 尺寸</div><div id="infoC-size">-</div>
+              <div class="key">C 文件</div><div id="infoC-file">-</div>
+            </div>
+          </div>
+          <div>
+            <label>日志 / 提示</label>
+            <div class="log" id="log-embed">准备就绪</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Extract Section -->
+    <section id="sec-extract" class="section">
+      <div class="card">
+        <div class="row">
+          <div>
+            <label>共享密钥 key（需与嵌入端一致）</label>
+            <input type="password" id="key-extract" placeholder="my-shared-secret" />
+          </div>
+          <div class="row" style="gap:8px">
+            <div>
+              <label>量化步长 Δ <span class="pill" id="delta2-val">8</span></label>
+              <input type="range" id="delta2" min="4" max="16" step="1" value="8">
+            </div>
+            <div>
+              <label>重复次数 repeat <span class="pill" id="repeat2-val">9</span></label>
+              <input type="range" id="repeat2" min="3" max="17" step="2" value="9">
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>系数集合 coeffSet</label>
+            <select id="coeffset2">
+              <option value="mid" selected>mid</option>
+              <option value="low">low</option>
+              <option value="spread">spread</option>
+            </select>
+          </div>
+          <div>
+            <label>收到的图片 C（微信保存的图片文件）</label>
+            <input type="file" id="fileC" accept="image/*" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:6px">
+          <div>
+            <label>C 预览</label>
+            <div class="preview">
+              <canvas id="canvasC2"></canvas>
+            </div>
+            <div class="kv" style="margin-top:6px">
+              <div class="key">C 尺寸</div><div id="infoC2-size">-</div>
+              <div class="key">注意</div><div class="tips">若平台对 C 再次“缩放”尺寸，通常无法还原；尽量原图/文件发送。</div>
+            </div>
+          </div>
+          <div>
+            <label>还原结果</label>
+            <div class="kv">
+              <div class="key">MIME</div><div id="infoB2-mime">-</div>
+              <div class="key">大小</div><div id="infoB2-size">-</div>
+              <div class="key">CRC 校验</div><div id="infoB2-crc">-</div>
+            </div>
+            <div class="buttons" style="margin-top:8px">
+              <button class="btn blue" id="btn-extract" disabled>还原 B</button>
+              <a class="btn accent" id="btn-saveB" href="#" download style="display:none">下载 B</a>
+            </div>
+            <div class="log" id="log-extract" style="margin-top:8px">准备就绪</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="card">
+      <div class="sub">
+        提升在微信中的成功率：
+        1) C 的长边控制在 1080~1280；2) 发送“原图”或“作为文件”；3) delta=8，repeat=9 作为起点；
+        4) 失败则提高 repeat（如 11/13）或 delta（如 10），或减小 B 的体积；5) 不要对 C 再次编辑/裁切/滤镜。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------------- Core library: DCT-QIM robust stego ----------------
+
+    function fnv1a32(str) {
+      let h = 0x811c9dc5 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      return h >>> 0;
+    }
+    function makePRNG(seed) {
+      let s = seed >>> 0 || 1;
+      return {
+        nextU32() { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s >>>= 0; s ^= s << 5; s >>>= 0; return s >>> 0; },
+        nextFloat() { return (this.nextU32() >>> 0) / 0xFFFFFFFF; },
+        randint(n) { return Math.floor(this.nextFloat() * n); }
+      };
+    }
+    function shuffleInPlace(arr, prng) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = prng.randint(i + 1);
+        const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+      }
+      return arr;
+    }
+    function makeCRC32Table() {
+      const tbl = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let j = 0; j < 8; j++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        tbl[i] = c >>> 0;
+      }
+      return tbl;
+    }
+    const CRC32_TABLE = makeCRC32Table();
+    function crc32(bytes) {
+      let c = 0xFFFFFFFF >>> 0;
+      for (let i = 0; i < bytes.length; i++) {
+        c = CRC32_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+      }
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+    function u32ToBytesBE(x) {
+      return new Uint8Array([ (x>>>24)&0xFF, (x>>>16)&0xFF, (x>>>8)&0xFF, x&0xFF ]);
+    }
+    function bytesToU32BE(bytes, off = 0) {
+      return ((bytes[off]<<24)|(bytes[off+1]<<16)|(bytes[off+2]<<8)|(bytes[off+3])) >>> 0;
+    }
+
+    function rgbToYCbCr(r, g, b) {
+      const y  =  0.299 * r + 0.587 * g + 0.114 * b;
+      const cb = -0.168736 * r - 0.331264 * g + 0.5 * b + 128;
+      const cr =  0.5 * r - 0.418688 * g - 0.081312 * b + 128;
+      return [y, cb, cr];
+    }
+    function ycbcrToRgb(y, cb, cr) {
+      const r = y + 1.402 * (cr - 128);
+      const g = y - 0.344136 * (cb - 128) - 0.714136 * (cr - 128);
+      const b = y + 1.772 * (cb - 128);
+      return [r, g, b];
+    }
+    function imageDataToYCBCRPlanes(imgData) {
+      const { data, width, height } = imgData;
+      const Y = new Float32Array(width * height);
+      const Cb = new Float32Array(width * height);
+      const Cr = new Float32Array(width * height);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        const r = data[i], g = data[i+1], b = data[i+2];
+        const [y, cb, cr] = rgbToYCbCr(r, g, b);
+        Y[p] = y; Cb[p] = cb; Cr[p] = cr;
+      }
+      return { Y, Cb, Cr, width, height };
+    }
+    function planesToImageData(Y, Cb, Cr, width, height) {
+      const imgData = new ImageData(width, height);
+      const { data } = imgData;
+      for (let p = 0, i = 0; p < width * height; p++, i += 4) {
+        let [r, g, b] = ycbcrToRgb(Y[p], Cb[p], Cr[p]);
+        r = Math.max(0, Math.min(255, Math.round(r)));
+        g = Math.max(0, Math.min(255, Math.round(g)));
+        b = Math.max(0, Math.min(255, Math.round(b)));
+        data[i] = r; data[i+1] = g; data[i+2] = b; data[i+3] = 255;
+      }
+      return imgData;
+    }
+
+    const N = 8;
+    const Cc = new Float32Array(N);
+    const COS = Array.from({ length: N }, () => new Float32Array(N));
+    for (let u = 0; u < N; u++) {
+      Cc[u] = u === 0 ? 1 / Math.sqrt(2) : 1;
+      for (let x = 0; x < N; x++) COS[u][x] = Math.cos(((2 * x + 1) * u * Math.PI) / (2 * N));
+    }
+    function dct8x8(block) {
+      const out = new Float32Array(64);
+      for (let v = 0; v < N; v++) {
+        for (let u = 0; u < N; u++) {
+          let sum = 0;
+          for (let y = 0; y < N; y++) {
+            for (let x = 0; x < N; x++) {
+              sum += block[y*N+x] * COS[u][x] * COS[v][y];
+            }
+          }
+          out[v*N+u] = 0.25 * Cc[u] * Cc[v] * sum;
+        }
+      }
+      return out;
+    }
+    function idct8x8(coeff) {
+      const out = new Float32Array(64);
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          let sum = 0;
+          for (let v = 0; v < N; v++) {
+            for (let u = 0; u < N; u++) {
+              sum += Cc[u] * Cc[v] * coeff[v*N+u] * COS[u][x] * COS[v][y];
+            }
+          }
+          out[y*N+x] = 0.25 * sum;
+        }
+      }
+      return out;
+    }
+    function extractBlocks(plane, width, height) {
+      const bw = Math.floor(width / 8), bh = Math.floor(height / 8);
+      const blocks = [];
+      for (let by = 0; by < bh; by++) {
+        for (let bx = 0; bx < bw; bx++) {
+          const block = new Float32Array(64);
+          for (let y = 0; y < 8; y++) {
+            const sy = by*8 + y;
+            for (let x = 0; x < 8; x++) {
+              const sx = bx*8 + x;
+              block[y*8+x] = plane[sy*width + sx];
+            }
+          }
+          blocks.push(block);
+        }
+      }
+      return { blocks, bw, bh };
+    }
+    function writeBlocksToPlane(blocks, plane, width, height) {
+      const bw = Math.floor(width / 8), bh = Math.floor(height / 8);
+      let bi = 0;
+      for (let by = 0; by < bh; by++) {
+        for (let bx = 0; bx < bw; bx++) {
+          const block = blocks[bi++];
+          for (let y = 0; y < 8; y++) {
+            const sy = by*8 + y;
+            for (let x = 0; x < 8; x++) {
+              const sx = bx*8 + x;
+              plane[sy*width + sx] = block[y*8+x];
+            }
+          }
+        }
+      }
+    }
+
+    function bytesToBits(bytes) {
+      const bits = new Uint8Array(bytes.length * 8);
+      for (let i = 0; i < bytes.length; i++) {
+        const b = bytes[i];
+        for (let k = 0; k < 8; k++) bits[i*8+k] = (b >> (7 - k)) & 1;
+      }
+      return bits;
+    }
+    function bitsToBytes(bits) {
+      const len = Math.ceil(bits.length / 8);
+      const out = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        let b = 0;
+        for (let k = 0; k < 8; k++) {
+          const bit = bits[i*8+k] || 0;
+          b = (b << 1) | bit;
+        }
+        out[i] = b;
+      }
+      return out;
+    }
+    function repeatBits(bits, repeat) {
+      const out = new Uint8Array(bits.length * repeat);
+      for (let i = 0; i < bits.length; i++) {
+        const v = bits[i], base = i*repeat;
+        for (let r = 0; r < repeat; r++) out[base+r] = v;
+      }
+      return out;
+    }
+    function derpeatBits(bits, repeat) {
+      const n = Math.floor(bits.length / repeat);
+      const out = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        let ones = 0;
+        for (let r = 0; r < repeat; r++) ones += bits[i*repeat + r];
+        out[i] = ones * 2 >= repeat ? 1 : 0;
+      }
+      return out;
+    }
+
+    const COEFF_PRESETS = {
+      low:  [ [1,2], [2,1], [2,2] ],
+      mid:  [ [1,2], [2,1], [2,2], [3,1], [1,3] ],
+      spread: [ [1,1], [1,2], [2,1], [2,2], [3,1], [1,3], [2,3], [3,2] ]
+    };
+
+    function qimEmbed(value, bit, delta) {
+      const sign = value >= 0 ? 1 : -1;
+      const a = Math.abs(value);
+      let target;
+      if (bit === 0) {
+        target = Math.round(a / delta) * delta;
+      } else {
+        target = (Math.round((a - delta/2) / delta) + 0.5) * delta;
+      }
+      return sign * target;
+    }
+    function qimExtract(value, delta) {
+      const a = Math.abs(value);
+      const q0 = Math.round(a / delta) * delta;
+      const q1 = (Math.round((a - delta/2) / delta) + 0.5) * delta;
+      const d0 = Math.abs(a - q0);
+      const d1 = Math.abs(a - q1);
+      return d1 < d0 ? 1 : 0;
+    }
+
+    async function embed(cover, payloadBytes, options = {}) {
+      const { key, delta = 8, repeat = 9, coeffSet = 'mid', version = 1, mimeHint = '' } = options;
+      if (!key) throw new Error('options.key is required');
+
+      const MAGIC = new TextEncoder().encode('STEG');
+      const ver = new Uint8Array([version & 0xFF]);
+      const lenBytes = u32ToBytesBE(payloadBytes.length);
+      const crcBytes = u32ToBytesBE(crc32(payloadBytes));
+      const mimeBytes = mimeHint ? new TextEncoder().encode(mimeHint) : new Uint8Array(0);
+      if (mimeBytes.length > 255) throw new Error('mimeHint too long');
+      const mimeLen = new Uint8Array([mimeBytes.length]);
+
+      const header = new Uint8Array(4 + 1 + 4 + 4 + 1 + mimeBytes.length);
+      header.set(MAGIC, 0);
+      header.set(ver, 4);
+      header.set(lenBytes, 5);
+      header.set(crcBytes, 9);
+      header.set(mimeLen, 13);
+      header.set(mimeBytes, 14);
+
+      const payload = new Uint8Array(header.length + payloadBytes.length);
+      payload.set(header, 0);
+      payload.set(payloadBytes, header.length);
+
+      const { Y, Cb, Cr, width, height } = imageDataToYCBCRPlanes(cover);
+      const { blocks, bw, bh } = extractBlocks(Cb, width, height);
+      const numBlocks = blocks.length;
+
+      const coeffs = COEFF_PRESETS[coeffSet] || COEFF_PRESETS.mid;
+      const coeffsPerBlock = coeffs.length;
+      const capacitySlots = numBlocks * coeffsPerBlock;
+
+      const bits = bytesToBits(payload);
+      const bitsRep = repeatBits(bits, repeat);
+      const totalBits = bitsRep.length;
+
+      if (totalBits > capacitySlots) {
+        const usableBits = Math.floor(capacitySlots / repeat);
+        const usableBytes = Math.floor(usableBits / 8);
+        throw new Error(`容量不足：需要 ${totalBits} 槽位，实际 ${capacitySlots}。当前参数最多可嵌入约 ${usableBytes} 字节（含头部）。`);
+      }
+
+      const dctBlocks = new Array(numBlocks);
+      for (let i = 0; i < numBlocks; i++) dctBlocks[i] = dct8x8(blocks[i]);
+
+      const seed = fnv1a32(`${key}|${width}x${height}`);
+      const prng = makePRNG(seed);
+      const slots = new Uint32Array(capacitySlots);
+      for (let i = 0; i < capacitySlots; i++) slots[i] = i;
+      shuffleInPlace(slots, prng);
+
+      for (let i = 0; i < totalBits; i++) {
+        const slot = slots[i];
+        const blockIndex = Math.floor(slot / coeffsPerBlock);
+        const coeffIndex = slot % coeffsPerBlock;
+        const [u, v] = coeffs[coeffIndex];
+        const coeffVal = dctBlocks[blockIndex][v*8 + u];
+        const newVal = qimEmbed(coeffVal, bitsRep[i], delta);
+        dctBlocks[blockIndex][v*8 + u] = newVal;
+      }
+
+      for (let i = 0; i < numBlocks; i++) blocks[i] = idct8x8(dctBlocks[i]);
+      writeBlocksToPlane(blocks, Cb, width, height);
+
+      return planesToImageData(Y, Cb, Cr, width, height);
+    }
+
+    async function extract(stego, options = {}) {
+      const { key, delta = 8, repeat = 9, coeffSet = 'mid' } = options;
+      if (!key) throw new Error('options.key is required');
+
+      const { Cb, width, height } = imageDataToYCBCRPlanes(stego);
+      const { blocks } = extractBlocks(Cb, width, height);
+      const numBlocks = blocks.length;
+
+      const coeffs = COEFF_PRESETS[coeffSet] || COEFF_PRESETS.mid;
+      const coeffsPerBlock = coeffs.length;
+      const capacitySlots = numBlocks * coeffsPerBlock;
+
+      const dctBlocks = new Array(numBlocks);
+      for (let i = 0; i < numBlocks; i++) dctBlocks[i] = dct8x8(blocks[i]);
+
+      const seed = fnv1a32(`${key}|${width}x${height}`);
+      const prng = makePRNG(seed);
+      const slots = new Uint32Array(capacitySlots);
+      for (let i = 0; i < capacitySlots; i++) slots[i] = i;
+      shuffleInPlace(slots, prng);
+
+      const headerFixedBytes = 14;
+      const headerFixedBits = headerFixedBytes * 8;
+
+      const readBits = (countBits, offsetBits = 0) => {
+        const out = new Uint8Array(countBits);
+        for (let i = 0; i < countBits; i++) {
+          if (offsetBits + i >= capacitySlots) throw new Error('容量不足以读取头部');
+          const slot = slots[offsetBits + i];
+          const blockIndex = Math.floor(slot / coeffsPerBlock);
+          const coeffIndex = slot % coeffsPerBlock;
+          const [u, v] = coeffs[coeffIndex];
+          const coeffVal = dctBlocks[blockIndex][v*8 + u];
+          out[i] = qimExtract(coeffVal, delta);
+        }
+        return out;
+      };
+
+      const repHeaderFixedBits = headerFixedBits * repeat;
+      let bitsRep = readBits(repHeaderFixedBits, 0);
+      let headerFixedBitsArr = derpeatBits(bitsRep, repeat);
+      let headerFixedBytesArr = bitsToBytes(headerFixedBitsArr);
+
+      const magic = new TextDecoder().decode(headerFixedBytesArr.slice(0, 4));
+      if (magic !== 'STEG') throw new Error('未检测到有效水印（magic 不匹配）');
+      const ver = headerFixedBytesArr[4];
+      const payloadLen = bytesToU32BE(headerFixedBytesArr, 5);
+      const crcExpected = bytesToU32BE(headerFixedBytesArr, 9);
+      const mimeLen = headerFixedBytesArr[13];
+
+      const repMimeBits = mimeLen * 8 * repeat;
+      let bitOffset = repHeaderFixedBits;
+
+      let mime = '';
+      if (mimeLen > 0) {
+        const mimeBitsRep = readBits(repMimeBits, bitOffset);
+        const mimeBitsArr = derpeatBits(mimeBitsRep, repeat);
+        const mimeBytes = bitsToBytes(mimeBitsArr);
+        mime = new TextDecoder().decode(mimeBytes);
+        bitOffset += repMimeBits;
+      }
+
+      const repPayloadBits = payloadLen * 8 * repeat;
+      if (bitOffset + repPayloadBits > capacitySlots) throw new Error('容量不足以读取有效载荷');
+
+      const payloadBitsRep = readBits(repPayloadBits, bitOffset);
+      const payloadBitsArr = derpeatBits(payloadBitsRep, repeat);
+      const payloadBytes = bitsToBytes(payloadBitsArr);
+
+      const crcActual = crc32(payloadBytes);
+      if (crcActual !== crcExpected) {
+        throw new Error(`CRC 校验失败（期望 ${crcExpected.toString(16)}, 实际 ${crcActual.toString(16)}）。请尝试提高 repeat 或 delta，或确认 C 未被再次缩放。`);
+      }
+      return { payload: payloadBytes, mime };
+    }
+
+    async function fileToUint8Array(file) {
+      const buf = await file.arrayBuffer();
+      return new Uint8Array(buf);
+    }
+    async function imageFileToImageData(file, maxLongSide = null) {
+      const blobURL = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = reject;
+          im.src = blobURL;
+        });
+        let { width, height } = img;
+        if (maxLongSide && Math.max(width, height) > maxLongSide) {
+          const s = maxLongSide / Math.max(width, height);
+          width = Math.round(width * s);
+          height = Math.round(height * s);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const imgData = ctx.getImageData(0, 0, width, height);
+        return imgData;
+      } finally {
+        URL.revokeObjectURL(blobURL);
+      }
+    }
+    function imageDataToJPEGBlob(imgData, quality = 0.92) {
+      const canvas = document.createElement('canvas');
+      canvas.width = imgData.width;
+      canvas.height = imgData.height;
+      const ctx = canvas.getContext('2d');
+      ctx.putImageData(imgData, 0, 0);
+      return new Promise((resolve) => {
+        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+      });
+    }
+    async function blobToImageData(blob) {
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = reject;
+          im.src = url;
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width; canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, canvas.width, canvas.height);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    // ---------------- UI Wiring ----------------
+
+    const el = (id) => document.getElementById(id);
+    const canvasA = el('canvasA');
+    const canvasC = el('canvasC');
+    const canvasC2 = el('canvasC2');
+
+    let coverImgData = null;
+    let payloadBytes = null;
+    let payloadMime = '';
+    let stegoImgData = null;
+    let stegoBlob = null;
+
+    function logEmbed(msg, replace=false) {
+      const log = el('log-embed');
+      log.textContent = replace ? msg : (log.textContent + '\n' + msg);
+      log.scrollTop = log.scrollHeight;
+    }
+    function logExtract(msg, replace=false) {
+      const log = el('log-extract');
+      log.textContent = replace ? msg : (log.textContent + '\n' + msg);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function drawImageDataToCanvas(imgData, canvas) {
+      if (!imgData) return;
+      canvas.width = imgData.width;
+      canvas.height = imgData.height;
+      const ctx = canvas.getContext('2d');
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    function formatBytes(n) {
+      if (n == null) return '-';
+      if (n < 1024) return n + ' B';
+      if (n < 1024*1024) return (n/1024).toFixed(1) + ' KB';
+      return (n/1024/1024).toFixed(2) + ' MB';
+    }
+
+    function updateCapacityHint() {
+      const info = el('capacity');
+      if (!coverImgData) {
+        info.textContent = '请先选择封面图 A';
+        return;
+      }
+      const coeffSet = el('coeffset').value;
+      const repeat = parseInt(el('repeat').value, 10);
+      const coeffsPerBlock = (coeffSet === 'mid') ? 5 : (coeffSet === 'low' ? 3 : 8);
+      const bw = Math.floor(coverImgData.width / 8);
+      const bh = Math.floor(coverImgData.height / 8);
+      const blocks = bw * bh;
+      const capacityBits = blocks * coeffsPerBlock;
+      const capacityBytesGross = Math.floor(capacityBits / repeat / 8);
+      const mimeLen = payloadMime ? new TextEncoder().encode(payloadMime).length : 0;
+      const headerBytes = 14 + mimeLen; // magic+ver+len+crc+mimeLen+mime
+      const usableBytes = Math.max(0, capacityBytesGross - headerBytes);
+      const lines = [
+        `A 尺寸：${coverImgData.width}×${coverImgData.height}（有效块 ${bw}×${bh}=${blocks}）`,
+        `每块系数：${coeffsPerBlock}，重复：${repeat} → 容量槽位=${capacityBits}`,
+        `净可嵌入（估）：${formatBytes(usableBytes)}（已预留头部约 ${headerBytes} 字节）`
+      ];
+      if (payloadBytes) {
+        const need = payloadBytes.length;
+        lines.push(`B 大小：${formatBytes(need)} → ${need <= usableBytes ? '可嵌入 ✓' : '容量不足 ✗'}`);
+      }
+      info.textContent = lines.join('\n');
+    }
+
+    // Tabs
+    el('tab-embed').addEventListener('click', () => {
+      el('tab-embed').classList.add('active');
+      el('tab-extract').classList.remove('active');
+      el('sec-embed').classList.add('active');
+      el('sec-extract').classList.remove('active');
+    });
+    el('tab-extract').addEventListener('click', () => {
+      el('tab-extract').classList.add('active');
+      el('tab-embed').classList.remove('active');
+      el('sec-extract').classList.add('active');
+      el('sec-embed').classList.remove('active');
+    });
+
+    // Param displays
+    el('delta').addEventListener('input', e => el('delta-val').textContent = e.target.value);
+    el('repeat').addEventListener('input', e => el('repeat-val').textContent = e.target.value);
+    el('delta2').addEventListener('input', e => el('delta2-val').textContent = e.target.value);
+    el('repeat2').addEventListener('input', e => el('repeat2-val').textContent = e.target.value);
+
+    ['delta','repeat','coeffset','maxlong'].forEach(id => el(id).addEventListener('input', updateCapacityHint));
+
+    // File A
+    el('fileA').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const maxLong = parseInt(el('maxlong').value, 10) || null;
+      logEmbed('读取封面图 A...', true);
+      try {
+        coverImgData = await imageFileToImageData(file, maxLong);
+        drawImageDataToCanvas(coverImgData, canvasA);
+        el('infoA-size').textContent = `${coverImgData.width}×${coverImgData.height}`;
+        logEmbed('A 已载入并预缩放完成。');
+        updateCapacityHint();
+      } catch (err) {
+        console.error(err);
+        logEmbed('读取 A 失败：' + err.message);
+      }
+    });
+
+    // File B
+    el('fileB').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      payloadBytes = await fileToUint8Array(file);
+      payloadMime = file.type || 'application/octet-stream';
+      el('infoB-mime').textContent = payloadMime || '-';
+      el('infoB-size').textContent = formatBytes(payloadBytes.length);
+      // Preview image if possible
+      const preview = el('previewB');
+      if (file.type && file.type.startsWith('image/')) {
+        preview.src = URL.createObjectURL(file);
+        preview.onload = () => URL.revokeObjectURL(preview.src);
+      } else {
+        preview.removeAttribute('src');
+        preview.alt = '非图片类型，无预览';
+      }
+      updateCapacityHint();
+    });
+
+    // Generate C
+    el('btn-embed').addEventListener('click', async () => {
+      const key = el('key-embed').value.trim();
+      const delta = parseInt(el('delta').value, 10);
+      const repeat = parseInt(el('repeat').value, 10);
+      const coeffSet = el('coeffset').value;
+      const jpegq = parseFloat(el('jpegq').value);
+
+      if (!coverImgData) { logEmbed('请先选择封面图 A', true); return; }
+      if (!payloadBytes) { logEmbed('请先选择要隐藏的文件 B', true); return; }
+      if (!key) { logEmbed('请输入共享密钥 key', true); return; }
+
+      logEmbed('开始嵌入...', true);
+      try {
+        const t0 = performance.now();
+        stegoImgData = await embed(coverImgData, payloadBytes, {
+          key, delta, repeat, coeffSet, version: 1, mimeHint: payloadMime
+        });
+        drawImageDataToCanvas(stegoImgData, canvasC);
+        el('infoC-size').textContent = `${stegoImgData.width}×${stegoImgData.height}`;
+        const blob = await imageDataToJPEGBlob(stegoImgData, jpegq);
+        stegoBlob = blob;
+        el('infoC-file').textContent = `JPEG 质量=${jpegq.toFixed(2)}，大小约 ${formatBytes(blob.size)}`;
+        el('btn-saveC').disabled = false;
+        el('btn-simwx').disabled = false;
+
+        const t1 = performance.now();
+        logEmbed(`嵌入完成，用时 ${(t1 - t0).toFixed(0)} ms。请“下载图片 C”并通过微信发送（优先原图/文件）。`);
+      } catch (err) {
+        console.error(err);
+        logEmbed('嵌入失败：' + err.message);
+        el('btn-saveC').disabled = true;
+        el('btn-simwx').disabled = true;
+      }
+    });
+
+    // Save C
+    el('btn-saveC').addEventListener('click', () => {
+      if (!stegoBlob) return;
+      const url = URL.createObjectURL(stegoBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'C_stego.jpg';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    // Simulate WeChat compression: resize long side to 1280 and JPEG q=0.75
+    el('btn-simwx').addEventListener('click', async () => {
+      if (!stegoImgData) return;
+      logEmbed('模拟微信压缩：长边 1280 + JPEG q=0.75...', true);
+      try {
+        // Resize to 1280
+        let w = stegoImgData.width, h = stegoImgData.height;
+        let tw = w, th = h;
+        const maxL = 1280;
+        if (Math.max(w, h) > maxL) {
+          const s = maxL / Math.max(w, h);
+          tw = Math.round(w * s);
+          th = Math.round(h * s);
+        }
+        const cvs = document.createElement('canvas');
+        cvs.width = tw; cvs.height = th;
+        const ctx = cvs.getContext('2d');
+        // Put original ImageData on temp canvas and draw scaled
+        const tmp = document.createElement('canvas');
+        tmp.width = stegoImgData.width; tmp.height = stegoImgData.height;
+        tmp.getContext('2d').putImageData(stegoImgData, 0, 0);
+        ctx.drawImage(tmp, 0, 0, tw, th);
+
+        const blob = await new Promise(res => cvs.toBlob(b => res(b), 'image/jpeg', 0.75));
+        const imgDataWx = await blobToImageData(blob);
+        drawImageDataToCanvas(imgDataWx, canvasC);
+        el('infoC-size').textContent = `${imgDataWx.width}×${imgDataWx.height}（模拟后）`;
+        el('infoC-file').textContent = `模拟后大小约 ${formatBytes(blob.size)}`;
+        logEmbed('模拟完成。注意：若发生尺寸变化（被缩放），真实环境下通常无法还原。');
+      } catch (err) {
+        console.error(err);
+        logEmbed('模拟失败：' + err.message);
+      }
+    });
+
+    // Extract side
+    let receivedImgData = null;
+    el('fileC').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      logExtract('读取 C...', true);
+      try {
+        receivedImgData = await imageFileToImageData(file, null);
+        drawImageDataToCanvas(receivedImgData, canvasC2);
+        el('infoC2-size').textContent = `${receivedImgData.width}×${receivedImgData.height}`;
+        el('btn-extract').disabled = false;
+        logExtract('C 已载入。请确认与发送端一致的 key / 参数（Δ/repeat/coeffSet）。');
+      } catch (err) {
+        console.error(err);
+        logExtract('读取 C 失败：' + err.message);
+        el('btn-extract').disabled = true;
+      }
+    });
+
+    el('btn-extract').addEventListener('click', async () => {
+      const key = el('key-extract').value.trim();
+      const delta = parseInt(el('delta2').value, 10);
+      const repeat = parseInt(el('repeat2').value, 10);
+      const coeffSet = el('coeffset2').value;
+      if (!receivedImgData) { logExtract('尚未选择 C', true); return; }
+      if (!key) { logExtract('请输入共享密钥 key', true); return; }
+
+      el('btn-saveB').style.display = 'none';
+      logExtract('开始还原...', true);
+      try {
+        const t0 = performance.now();
+        const { payload, mime } = await extract(receivedImgData, { key, delta, repeat, coeffSet });
+        const t1 = performance.now();
+
+        el('infoB2-mime').textContent = mime || '(未知)';
+        el('infoB2-size').textContent = formatBytes(payload.length);
+        el('infoB2-crc').textContent = '通过 ✓';
+
+        const blob = new Blob([payload], { type: mime || 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = el('btn-saveB');
+        a.href = url;
+        const ext = (mime && mime.includes('/')) ? ('.' + mime.split('/')[1]) : '';
+        a.download = 'B_recovered' + ext;
+        a.style.display = 'inline-flex';
+
+        logExtract(`还原完成，用时 ${(t1 - t0).toFixed(0)} ms。可点击“下载 B”。`);
+      } catch (err) {
+        console.error(err);
+        el('infoB2-crc').textContent = '失败 ✗';
+        logExtract('还原失败：' + err.message + '\n建议：提高 repeat 或 delta；确认 C 未被再次缩放；尽量原图/文件发送。');
+      }
+    });
+
+    // Initialize UI
+    updateCapacityHint();
+  </script>
+</body>
+</html>
